@@ -15,6 +15,8 @@ import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -30,6 +32,8 @@ public class MainActivity extends Activity {
     static final String SITE = "https://sigortasinavi.com/";
     WebView web;
     boolean failed = false;
+    ValueCallback<Uri[]> fileCb;
+    PermissionRequest pendingReq;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -45,6 +49,26 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try { startActivityForResult(p.createIntent(), 31); }
+                catch (Exception e) { fileCb = null; return false; }
+                return true;
+            }
+            @Override
+            public void onPermissionRequest(final PermissionRequest req) {
+                runOnUiThread(new Runnable() { public void run() {
+                    boolean mic = false;
+                    for (String r : req.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) mic = true;
+                    if (!mic) { req.deny(); return; }
+                    if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        pendingReq = req;
+                        MainActivity.this.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 11);
+                    } else req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } });
+            }
             @Override
             public void onGeolocationPermissionsShowPrompt(final String origin, final android.webkit.GeolocationPermissions.Callback cb) {
                 if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -78,6 +102,24 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (web.canGoBack() && !failed) web.goBack(); else super.onBackPressed();
+    }
+
+    @Override
+    protected void onActivityResult(int rq, int rs, Intent d) {
+        if (rq == 31) {
+            if (fileCb != null) fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(rs, d));
+            fileCb = null;
+        } else super.onActivityResult(rq, rs, d);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int rq, String[] ps, int[] gr) {
+        super.onRequestPermissionsResult(rq, ps, gr);
+        if (rq == 11 && pendingReq != null) {
+            if (gr.length > 0 && gr[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) pendingReq.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else pendingReq.deny();
+            pendingReq = null;
+        }
     }
 
     @Override
