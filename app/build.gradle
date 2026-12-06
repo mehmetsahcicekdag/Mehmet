@@ -6,8 +6,8 @@ android {
         applicationId 'com.firstclass.sigortasinavi'
         minSdk 23
         targetSdk 33
-        versionCode 24201
-        versionName '2.42.1'
+        versionCode 24202
+        versionName '2.42.2'
     }
     signingConfigs {
         main {
